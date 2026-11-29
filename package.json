@@ -2,5 +2,10 @@
   "name": "infranest-research",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" }
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node scripts/research/analysis.test.mjs && node scripts/research/scanner-1.1.test.mjs"
+  }
 }
