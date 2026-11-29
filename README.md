@@ -32,7 +32,7 @@ sign their DNS, and serve HTTPS. Everything needed to repeat a scan is here; per
 | | Study | Population | Status |
 |---|---|---|---|
 | 1 | **Email security of the world's 100,000 most-visited websites** | 80,312 domains behind CrUX's global top 100,000 websites | **Published 24 Nov 2026** · [report and data](https://infranest.io/research/email-security-2026/?utm_source=github&utm_medium=readme&utm_campaign=infranest-research) · [doi:10.5281/zenodo.24417472](https://doi.org/10.5281/zenodo.24417472) |
-| 2 | **Email and DNS security of the most-visited Dutch, German and French websites** | .nl / .de / .fr domains in each country's CrUX top 50,000 (20,314 / 19,400 / 12,595) | Final scan 30 Nov · publishing 8 Dec 2026 |
+| 2 | **Email and DNS security of the most-visited Dutch, German and French websites** | .nl / .de / .fr domains in each country's CrUX top 50,000 (20,314 / 19,400 / 12,595) | Scanning and publishing in December 2026 |
 | 3 | **Ready for 100-day certificates?** | to be registered | Publishing 16 Feb 2027 |
 
 > [!IMPORTANT]
@@ -71,7 +71,7 @@ The exact definitions, research questions and analysis plan are in the pre-regis
   so anyone can check one domain by hand and get the same verdict.
 - **Polite.** DNS only through public validating resolvers; one TLS handshake per site, like a single visitor;
   at most two connections at once per /24 network; a shuffled order.
-- **Totals only.** Results are published by country, popularity tier and sector — never per domain.
+- **Totals only.** Results are published by country and popularity tier — never per domain.
 
 ## Repository layout
 
@@ -81,10 +81,16 @@ scripts/research/
   scan-cc-security.mjs       the scanner: SPF, DMARC, DNSSEC, HTTPS, providers
   _https-check.mjs           one TLS handshake per site
   recheck-https.mjs          re-checks network failures from a second location
-  summarise-cc-security.mjs  totals per tier with 95% Wilson intervals
+  second-location-list.mjs   the domains the second location re-reads (study 2: broken DNSSEC, unreadable)
+  summarise-cc-security.mjs  totals per tier, sensitivity checks, second-location rules (--second)
+  test-retest.mjs            agreement between the main scan and the full second run
+  lib/                       the analysis code behind every published number (definitions, statistics)
   providers.mjs              provider recognition and headquarters regions
+  ops/unlock-volume.sh       opens the encrypted results volume on a scan server
+  *.test.mjs                 known-answer tests on synthetic data: npm test
 functions/api/
   _spf.js, _dmarc.js         SPF and DMARC analysers (shared with the free tools)
+  _txt.js                    TXT presentation-format decoder (shared with the free tools)
 docs/
   protocol-1.0.md / .pdf     the registered protocol (edition 2026)
   research/                  per study: implementation notes (deviations, fixes, decisions) and review log
@@ -109,12 +115,17 @@ node scripts/research/build-crux-list.mjs --crux global-202610.csv.gz --psl publ
 node scripts/research/scan-cc-security.mjs --list lists/crux-global100k-202610.csv --list-source crux \
   --list-id crux-202610 --tld all --top 1000000 --out research/global --vantage "your location"
 
-# 3. Re-check HTTPS network failures from a second location
-node scripts/research/recheck-https.mjs research/global --vantage home
+# 3. From a second location: re-read broken DNSSEC and unreadable domains, re-check HTTPS failures
+node scripts/research/second-location-list.mjs research/global
+node scripts/research/scan-cc-security.mjs --list research/global/second-location-list.csv --list-source crux \
+  --list-id crux-202610+second --tld all --top 1000000 --out research/global-second --vantage "second location"
+node scripts/research/recheck-https.mjs research/global --vantage second
 
-# 4. Totals
-node scripts/research/summarise-cc-security.mjs research/global
+# 4. Totals (RQ7 only with --with-rq7)
+node scripts/research/summarise-cc-security.mjs research/global --second research/global-second
 ```
+
+`npm test` runs the known-answer tests (synthetic data only, no network).
 
 Per-domain output stays in `research/`, which is ignored by git. Please keep it that way: results for single
 domains can identify their owners.

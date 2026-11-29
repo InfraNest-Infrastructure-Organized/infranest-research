@@ -9,7 +9,8 @@
  *     _dmarc.js). SPF also counts void lookups from a/mx terms (resolveAddr).
  *     The DMARC "t" tag (RFC 9989) is recorded raw; the summariser applies it.
  *   - DNSSEC: DS at the registry, and does a validating resolver accept the
- *     zone (SOA) and its apex address record (A)? "bogus" needs BOTH public
+ *     zone (SOA) and its apex address record (A)? "insecure" only when
+ *     neither public resolver sets AD (protocol 1.1). "bogus" needs BOTH public
  *     resolvers to answer SERVFAIL with a DNSSEC reason in their extended error
  *     text, and the same query with checking disabled (cd=1) to answer.
  *     "bogus-partial": the zone validates but a record set (A, MX or a TXT the
@@ -35,8 +36,13 @@
  * point, times). Re-running the same command resumes and retries every domain
  * whose latest row had a read error, or was bogus (to confirm it).
  *
- * Then: recheck-https.mjs <out> from a second vantage point, and
- * summarise-cc-security.mjs <out>.
+ * Then, from the second location (protocol 1.1: New York): second-location-list.mjs
+ * <out> writes the domains to re-read; this scanner runs on that list into
+ * <out>-<vantage>/ and recheck-https.mjs <out> re-checks the HTTPS failures.
+ * summarise-cc-security.mjs <out> --second <out>-<vantage> applies the rules.
+ *
+ * Files to copy to the scan server: this file, _https-check.mjs,
+ * functions/api/{_spf,_dmarc,_txt}.js and a package.json {"type":"module"}.
  *
  * Usage:
  *   node scripts/research/scan-cc-security.mjs --list research/lists/crux-nl-202610.csv --list-source crux \
@@ -49,6 +55,7 @@ import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { analyseSpf } from '../../functions/api/_spf.js';
 import { analyseDmarc } from '../../functions/api/_dmarc.js';
+import { txtText } from '../../functions/api/_txt.js';
 import { httpsCheck } from './_https-check.mjs';
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((acc, a, i, all) => (a.startsWith('--') ? [...acc, [a.slice(2), all[i + 1]]] : acc), []));
@@ -75,6 +82,8 @@ const cache = new Map();
 class DnsError extends Error {}
 
 async function queryOnce(url) {
+  // Google returns TXT data already decoded; Cloudflare in presentation format (see txtData).
+  const decoded = url.startsWith('https://dns.google/');
   const res = await fetch(url, { headers: { accept: 'application/dns-json' }, signal: AbortSignal.timeout(10_000) });
   if (res.status === 429 || res.status >= 500) throw new Error(`HTTP ${res.status}`);
   if (!res.ok) throw new DnsError(`HTTP ${res.status}`);
@@ -84,7 +93,7 @@ async function queryOnce(url) {
   return {
     Status: b.Status,
     AD: Boolean(b.AD),
-    Answer: (b.Answer ?? []).map(({ type, data }) => ({ type, data })),
+    Answer: (b.Answer ?? []).map(({ type, data }) => (decoded && type === 16 ? { type, data, decoded: true } : { type, data })),
     Comment: [].concat(b.Comment ?? []).join(' '),
   };
 }
@@ -136,7 +145,12 @@ async function query(name, type) {
   throw new DnsError(`rcode ${body.Status}`);
 }
 
-const txtData = (a) => String(a.data).replace(/"\s+"/g, '').replace(/^"|"$/g, '');
+// TXT data in presentation format ("a" "b", \DDD and \" escapes, as Cloudflare
+// returns it) is decoded before anything judges it; Google's answers are marked
+// `decoded` by queryOnce and pass through unchanged, so a record whose text
+// itself starts with a quote reads the same from both. Protocol 1.1,
+// correction 3 (study 1, implementation note 14: a tab arrived as "\009").
+const txtData = (a) => (a.decoded ? String(a.data) : txtText(a.data));
 const resolveAddr = async (name, type) => (await query(name, type)).map((a) => a.data);
 
 /**
@@ -173,24 +187,71 @@ async function failsValidation(name, type, domain) {
   return leaves ? 'elsewhere' : true;
 }
 
-/** nxdomain | unsigned | valid | insecure | bogus | bogus-partial | error */
+/**
+ * The AD flag on name/SOA from one resolver (index into RESOLVERS), asked
+ * directly and never from the cache: true / false when that resolver answered
+ * (NOERROR or NXDOMAIN), null when it could not be read (rcode failure or
+ * transport errors on three tries).
+ */
+async function adFrom(ri, name) {
+  for (let i = 0; i < 3; i++) {
+    try {
+      const b = await queryOnce(RESOLVERS[ri](name, 'SOA', false));
+      return b.Status === 0 || b.Status === 3 ? b.AD : null;
+    } catch {
+      await new Promise((r) => setTimeout(r, 500 * 2 ** i));
+    }
+  }
+  return null;
+}
+
+/**
+ * nxdomain | unsigned | valid | insecure | bogus | bogus-partial | error
+ *
+ * "insecure" (protocol 1.1, correction 4; study 1, implementation note 15):
+ * a signed zone is insecure only when NEITHER public resolver sets the AD flag
+ * on its SOA. When the first answer has no AD, both resolvers are asked
+ * directly; either one setting AD makes the zone validate. A resolver that
+ * cannot be read gives no opinion: the readable answers decide (section 4, a
+ * single failure gets a second opinion); the first answer counts as one.
+ * `ad` records the direct answers [cloudflare, google] (null = unreadable).
+ *
+ * Once the DS is read, a later read error never loses it: the state becomes
+ * 'error' (retried) with ds: true, so "signed" stays counted (section 5).
+ */
 async function dnssec(domain) {
   const ds = await raw(domain, 'DS');
   if (ds.Status === 3) return { ds: false, state: 'nxdomain' };
   if (ds.Status !== 0) return { ds: null, state: 'error' };
   const hasDs = ds.Answer.some((a) => a.type === TYPE.DS);
   if (!hasDs) return { ds: false, state: 'unsigned' };
+  try {
+    return await signedState(domain);
+  } catch (e) {
+    return { ds: true, state: 'error', detail: String(e?.message ?? e) };
+  }
+}
+
+async function signedState(domain) {
   const soa = await raw(domain, 'SOA');
   if (soa.Status === 0) {
-    if (!soa.AD) return { ds: true, state: 'insecure' };
+    let ad = null;
+    if (!soa.AD) {
+      ad = await Promise.all(RESOLVERS.map((_, ri) => adFrom(ri, domain)));
+      // The first answer (readable, no AD) is itself one opinion, so with no AD
+      // anywhere the zone is insecure even if a direct re-ask could not be read.
+      if (!ad.some((x) => x === true)) return { ds: true, state: 'insecure', ad };
+    }
+    const adField = ad ? { ad } : {};
     // The zone validates; does the apex address record too? (Zones exist where
     // only some record sets carry bad signatures.)
-    const a = await failsValidation(domain, 'A', domain);
-    if (a === true) return { ds: true, state: 'bogus-partial', failed: `A ${domain}` };
+    // A read error on the apex A is not a DNSSEC failure: the zone stays valid.
+    const a = await failsValidation(domain, 'A', domain).catch(() => false);
+    if (a === true) return { ds: true, state: 'bogus-partial', failed: `A ${domain}`, ...adField };
     // The address follows a CNAME into someone else's broken zone: not this
     // zone's DNSSEC, but recorded so it is counted apart.
-    if (a === 'elsewhere') return { ds: true, state: 'valid', web_elsewhere: true };
-    return { ds: true, state: 'valid' };
+    if (a === 'elsewhere') return { ds: true, state: 'valid', web_elsewhere: true, ...adField };
+    return { ds: true, state: 'valid', ...adField };
   }
   if ((await failsValidation(domain, 'SOA', domain)) === true) return { ds: true, state: 'bogus' };
   return { ds: true, state: 'error', detail: `rcode ${soa.Status}` };
