@@ -37,9 +37,13 @@ sign their DNS, and serve HTTPS. Everything needed to repeat a scan is here; per
 
 > [!IMPORTANT]
 > **Pre-registered:** the protocol for edition 2026 (studies 1 and 2) is registered on OSF Registries:
-> **[doi:10.17605/OSF.IO/P6YTU](https://doi.org/10.17605/OSF.IO/P6YTU)**. The registered text is in
-> [`docs/protocol-1.0.pdf`](docs/protocol-1.0.pdf) (SHA-256 `ddc3039f…4fd20`), with a Markdown copy in
-> [`docs/protocol-1.0.md`](docs/protocol-1.0.md).
+> **[doi:10.17605/OSF.IO/P6YTU](https://doi.org/10.17605/OSF.IO/P6YTU)**.
+> - **Version 1.1** (registered 30 November 2026, before the study 2 final scans) is the current text:
+>   [`docs/protocol-1.1.pdf`](docs/protocol-1.1.pdf) (SHA-256 `6dc24ae4…e95d7`), Markdown copy
+>   [`docs/protocol-1.1.md`](docs/protocol-1.1.md). Section 0.1 lists every change from 1.0.
+> - **Version 1.0** (registered 14 November 2026) is the text study 1 ran under:
+>   [`docs/protocol-1.0.pdf`](docs/protocol-1.0.pdf) (SHA-256 `ddc3039f…4fd20`), Markdown copy
+>   [`docs/protocol-1.0.md`](docs/protocol-1.0.md).
 
 Each study gets a page on [infranest.io](https://infranest.io/?utm_source=github&utm_medium=readme&utm_campaign=infranest-research) and a DOI on
 [Zenodo](https://zenodo.org/communities/infranest-research). Links are added here as they go live.
@@ -92,7 +96,8 @@ functions/api/
   _spf.js, _dmarc.js         SPF and DMARC analysers (shared with the free tools)
   _txt.js                    TXT presentation-format decoder (shared with the free tools)
 docs/
-  protocol-1.0.md / .pdf     the registered protocol (edition 2026)
+  protocol-1.0.md / .pdf     the registered protocol (edition 2026), version 1.0 (study 1)
+  protocol-1.1.md / .pdf     version 1.1 (study 2; section 0.1 lists the changes)
   research/                  per study: implementation notes (deviations, fixes, decisions) and review log
 lists/
   crux-*-202610.csv          the frozen input lists: "bucket,domain"
