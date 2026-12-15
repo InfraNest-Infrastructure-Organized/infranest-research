@@ -32,8 +32,8 @@ sign their DNS, and serve HTTPS. Everything needed to repeat a scan is here; per
 | | Study | Population | Status |
 |---|---|---|---|
 | 1 | **Email security of the world's 100,000 most-visited websites** | 80,312 domains behind CrUX's global top 100,000 websites | **Published 24 Nov 2026** · [report and data](https://infranest.io/research/email-security-2026/?utm_source=github&utm_medium=readme&utm_campaign=infranest-research) · [doi:10.5281/zenodo.24417472](https://doi.org/10.5281/zenodo.24417472) |
-| 2 | **Email and DNS security of the most-visited Dutch, German and French websites** | .nl / .de / .fr domains in each country's CrUX top 50,000 (20,314 / 19,400 / 12,595) | Scanning and publishing in December 2026 |
-| 3 | **Ready for 100-day certificates?** | to be registered | Publishing 16 Feb 2027 |
+| 2 | **Email and DNS security of the most-visited Dutch, German and French websites** | .nl / .de / .fr domains in each country's CrUX top 50,000 (20,314 / 19,400 / 12,595) | **Published 15 Dec 2026** · [report and data](https://infranest.io/research/email-dns-security-2026/?utm_source=github&utm_medium=readme&utm_campaign=infranest-research) · [doi:10.5281/zenodo.25062635](https://doi.org/10.5281/zenodo.25062635) |
+| 3 | **Ready for 100-day certificates?** | to be registered | Publishing February 2027 |
 
 > [!IMPORTANT]
 > **Pre-registered:** the protocol for edition 2026 (studies 1 and 2) is registered on OSF Registries:
@@ -144,6 +144,9 @@ Want to know what was measured, or be left out of future editions? See
 ## Cite
 
 Use **Cite this repository** on GitHub (from [`CITATION.cff`](CITATION.cff)), or cite the study itself:
+
+> Steenman, J. (2026). *Email and DNS security of the most-visited Dutch, German and French websites* (Version 1.0) [Research report].
+> InfraNest Research. https://doi.org/10.5281/zenodo.25062635
 
 > Steenman, J. (2026). *Email security of the world's 100,000 most-visited websites* (Version 1.0) [Research report].
 > InfraNest Research. https://doi.org/10.5281/zenodo.24417472
